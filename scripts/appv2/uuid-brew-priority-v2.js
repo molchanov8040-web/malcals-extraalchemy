@@ -11,7 +11,7 @@
     if (!uuid || typeof globalThis.fromUuid !== "function") return null;
     try {
       const document = await globalThis.fromUuid(uuid);
-      return document?.documentName === "Item" || document?.type ? document : null;
+      return document?.documentName === "Item" ? document : null;
     } catch (error) {
       console.warn(`${E.id} | Could not resolve recipe output UUID`, uuid, error);
       return null;
@@ -54,11 +54,16 @@
     }));
     if (!user || !actor || !E.canActor(user, actor, state)) throw new Error("Нет доступа к персонажу.");
     if (!recipe) throw new Error("Рецепт не найден.");
-    if (!user.isGM && !recipe.playersKnow) throw new Error("Рецепт неизвестен игрокам.");
+    if (!user.isGM && recipe.playersKnow === false) throw new Error("Рецепт неизвестен игрокам.");
     if (!ingredients.length || !E.matches(recipe, E.total(state, ingredients))) throw new Error("Недостаточно известных аспектов.");
 
+    const total = Number(request?.total);
+    if (request?.total === null || request?.total === undefined || request?.total === "" || !Number.isFinite(total)) {
+      throw new Error("Результат броска не получен. Ингредиенты не списаны.");
+    }
+
     const output = recipe.output || {};
-    const success = Number(request?.total) >= Number(recipe.brewDC);
+    const success = total >= Number(recipe.brewDC);
     let source = null;
     let resultName = String(output.itemName || recipe.name).trim();
 
@@ -67,6 +72,8 @@
       if (linked) {
         source = { pack: linked.pack ? game.packs.get(linked.pack) : null, document: linked };
         resultName = linked.name;
+      } else if (output.uuid) {
+        throw new Error(`Предмет по UUID ${output.uuid} не найден. Ингредиенты не списаны.`);
       } else {
         const candidates = await findByName(resultName);
         if (candidates.length > 1) {
@@ -79,31 +86,38 @@
       }
     }
 
+    const backup = E.getState();
     for (const ingredient of ingredients) E.take(state, ingredient.ingredientId, ingredient.quantity);
+    state.group.brewHistory.unshift({ id: foundry.utils.randomID(), timestamp: Date.now(), actorName: actor.name, recipeId: recipe.id, recipeName: recipe.name, total, dc: recipe.brewDC, success, ingredients });
+    await E.commit(state);
+
     let message = "Провал: ингредиенты израсходованы, предмет не создан.";
     if (success) {
-      const quantity = Math.max(1, Number(Number(request?.total) >= Number(recipe.brewDC) + 5 ? output.criticalQuantity : output.quantity) || 1);
-      if (source?.document) {
-        const itemData = source.document.toObject();
-        for (const key of ["_id", "folder", "sort", "ownership", "_stats"]) delete itemData[key];
-        itemData.system = foundry.utils.deepClone(itemData.system || {});
-        itemData.system.quantity = quantity;
-        itemData.flags = foundry.utils.deepClone(itemData.flags || {});
-        foundry.utils.setProperty(itemData.flags, `${E.id}.craftedFrom`, { recipeId: recipe.id, recipeName: recipe.name, uuid: source.document.uuid });
-        await actor.createEmbeddedDocuments("Item", [itemData]);
-        const origin = packInfo(source.document);
-        message = origin.moduleName
-          ? `Успех: создан предмет «${esc(source.document.name)}» из модуля «${esc(origin.moduleName)}» — компендиум «${esc(origin.packName)}» × ${quantity}.`
-          : `Успех: создан предмет «${esc(source.document.name)}» из компендиума «${esc(origin.packName)}» × ${quantity}.`;
-      } else {
-        const name = output.itemName || recipe.name;
-        await actor.createEmbeddedDocuments("Item", [{ name, type: "consumable", img: output.img || "icons/consumables/potions/bottle-round-corked-red.webp", system: { quantity, type: { value: "potion" }, description: { value: `<p>${esc(recipe.description || "Алхимический состав.")}</p>` } }, flags: { [E.id]: { recipeId: recipe.id } } }]);
-        message = `Успех: создано «${esc(name)}» × ${quantity}.`;
+      const quantity = Math.max(1, Number(total >= Number(recipe.brewDC) + 5 ? output.criticalQuantity : output.quantity) || 1);
+      try {
+        if (source?.document) {
+          const itemData = source.document.toObject();
+          for (const key of ["_id", "folder", "sort", "ownership", "_stats"]) delete itemData[key];
+          itemData.system = foundry.utils.deepClone(itemData.system || {});
+          itemData.system.quantity = quantity;
+          itemData.flags = foundry.utils.deepClone(itemData.flags || {});
+          foundry.utils.setProperty(itemData.flags, `${E.id}.craftedFrom`, { recipeId: recipe.id, recipeName: recipe.name, uuid: source.document.uuid });
+          await actor.createEmbeddedDocuments("Item", [itemData]);
+          const origin = packInfo(source.document);
+          message = origin.moduleName
+            ? `Успех: создан предмет «${esc(source.document.name)}» из модуля «${esc(origin.moduleName)}» — компендиум «${esc(origin.packName)}» × ${quantity}.`
+            : `Успех: создан предмет «${esc(source.document.name)}» из компендиума «${esc(origin.packName)}» × ${quantity}.`;
+        } else {
+          const name = output.itemName || recipe.name;
+          await actor.createEmbeddedDocuments("Item", [{ name, type: "consumable", img: output.img || "icons/consumables/potions/bottle-round-corked-red.webp", system: { quantity, type: { value: "potion" }, description: { value: `<p>${esc(recipe.description || "Алхимический состав.")}</p>` } }, flags: { [E.id]: { recipeId: recipe.id } } }]);
+          message = `Успех: создано «${esc(name)}» × ${quantity}.`;
+        }
+      } catch (error) {
+        console.error(`${E.id} | Item creation failed, restoring stock`, error);
+        await E.commit(backup);
+        throw new Error("Не удалось создать предмет. Ингредиенты возвращены.");
       }
     }
-
-    state.group.brewHistory.unshift({ id: foundry.utils.randomID(), timestamp: Date.now(), actorName: actor.name, recipeId: recipe.id, recipeName: recipe.name, total: Number(request?.total) || 0, dc: recipe.brewDC, success, ingredients });
-    await E.commit(state);
     return { message };
   };
 })();
