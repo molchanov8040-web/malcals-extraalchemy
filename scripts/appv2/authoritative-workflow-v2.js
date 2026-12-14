@@ -58,7 +58,7 @@
     if (typeof RollClass !== "function") throw new Error("API бросков Foundry недоступен.");
     const formula = gather ? "1d20 + @mod + @tool" : "1d20 + @tool";
     const roll = new RollClass(formula, { mod, tool });
-    await roll.evaluate({ async: true });
+    await roll.evaluate();
     const total = Number(roll.total);
     if (!Number.isFinite(total)) throw new Error("Не удалось вычислить результат броска.");
     if (typeof roll.toMessage !== "function") throw new Error("API сообщения броска Foundry недоступен.");
