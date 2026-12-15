@@ -8,15 +8,7 @@
   const FOLDER_NAME = "Malcal's ExtraAlchemy";
   const FLAG = "library-herb";
   const worldPackId = `world.${PACK_NAME}`;
-  const HERB_ASSETS = new Set([
-    "andraste-grace.webp", "arbor-blessing.webp", "blood-lotus.webp", "crystal-grace.webp",
-    "dawn-lotus.webp", "deathroot.webp", "deep-mushroom.webp", "elfroot.webp",
-    "embrium.webp", "lunatics-deathroot.webp", "lyrium.webp", "prophets-laurel.webp",
-    "rashvine.webp", "royal-elfroot.webp", "spindleweed.webp", "vandal-aria.webp"
-  ]);
-
-  // Базовые записи намеренно соответствуют каждому файлу в assets/images/herbs/.
-  // Игровые значения новых записей можно изменить через GM-редактор библиотеки.
+  const HERB_ASSETS = new Set(["andraste-grace.webp", "arbor-blessing.webp", "blood-lotus.webp", "crystal-grace.webp", "dawn-lotus.webp", "deathroot.webp", "deep-mushroom.webp", "elfroot.webp", "embrium.webp", "lunatics-deathroot.webp", "lyrium.webp", "prophets-laurel.webp", "rashvine.webp", "royal-elfroot.webp", "spindleweed.webp", "vandal-aria.webp"]);
   const seeds = [
     { ingredientId: "elfroot", name: "Эльфийский корень", image: "elfroot.webp", rarity: "common", types: ["healing"], regions: ["Лес", "Равнины", "Поселение"], aspects: { Vita: 2, Herba: 1 }, description: "Распространённый корень, используемый в целебных составах." },
     { ingredientId: "royal-elfroot", name: "Королевский эльфийский корень", image: "royal-elfroot.webp", rarity: "uncommon", types: ["healing", "rare_magic"], regions: ["Лес", "Равнины"], aspects: { Vita: 3, Herba: 2 }, description: "Редкая разновидность эльфийского корня с усиленными целебными свойствами." },
@@ -35,108 +27,17 @@
     { ingredientId: "vandal-aria", name: "Вандальская ария", image: "vandal-aria.webp", rarity: "rare", types: ["elemental", "rare_magic"], regions: ["Горы", "Побережье"], aspects: { Motus: 2, Ignis: 2, Praecantatio: 1 }, description: "Необычное растение, чьи лепестки колышутся даже без ветра." },
     { ingredientId: "lyrium", name: "Лириум", image: "lyrium.webp", rarity: "rare", types: ["rare_magic"], regions: ["Подземелье", "Руины", "Горы"], aspects: { Praecantatio: 3, Terra: 1, Sensus: 1 }, description: "Магически насыщенный минерал, применяемый в сложных составах." }
   ];
-
-  const esc = value => E.esc(value);
-  const validTypes = () => new Set((E.goals || []).map(([id]) => id));
+  const esc = value => E.esc(value), validTypes = () => new Set((E.goals || []).map(([id]) => id));
   const imagePath = image => HERB_ASSETS.has(image) ? `modules/${E.id}/assets/images/herbs/${image}` : "icons/svg/item-bag.svg";
-  E.herbImagePath = imagePath;
-  E.herbAssetFiles = () => [...HERB_ASSETS];
-  E.libraryPackId = worldPackId;
+  E.herbImagePath = imagePath; E.herbAssetFiles = () => [...HERB_ASSETS]; E.libraryPackId = worldPackId;
   E.herbFlag = document => document?.getFlag?.(E.id, FLAG) ?? document?.flags?.[E.id]?.[FLAG] ?? null;
-
-  Hooks.once("init", () => game.settings.register(E.id, "herbOverrides", {
-    scope: "world", config: false, type: Object, default: {}
-  }));
-
-  E.herbSeeds = () => {
-    let overrides = {};
-    try { overrides = game.settings.get(E.id, "herbOverrides") || {}; } catch { /* before settings initialization */ }
-    const allowed = validTypes();
-    return seeds.map(seed => {
-      const override = overrides[seed.ingredientId] || {};
-      const types = (Array.isArray(override.types) ? override.types : seed.types).filter(type => allowed.has(type));
-      const regions = Array.isArray(override.regions) ? override.regions.filter(Boolean) : [...seed.regions];
-      const aspects = { ...seed.aspects, ...(override.aspects || {}) };
-      return { ...seed, ...override, image: seed.image, aspects, regions, types, goals: types };
-    });
-  };
+  Hooks.once("init", () => game.settings.register(E.id, "herbOverrides", { scope: "world", config: false, type: Object, default: {} }));
+  E.herbSeeds = () => { let overrides = {}; try { overrides = game.settings.get(E.id, "herbOverrides") || {}; } catch {} const allowed = validTypes(); return seeds.map(seed => { const override = overrides[seed.ingredientId] || {}, types = (Array.isArray(override.types) ? override.types : seed.types).filter(type => allowed.has(type)), regions = Array.isArray(override.regions) ? override.regions.filter(Boolean) : [...seed.regions], aspects = { ...seed.aspects, ...(override.aspects || {}) }; return { ...seed, ...override, image: seed.image, aspects, regions, types, goals: types }; }); };
   E.herb = key => E.herbSeeds().find(seed => seed.ingredientId === key) || null;
-
   const herbDescription = herb => `<p>${esc(herb.description || "")}</p><p><b>Типы:</b> ${herb.types.map(type => E.goals.find(entry => entry[0] === type)?.[1] || type).map(esc).join(", ")}</p><p><b>Местности:</b> ${herb.regions.map(esc).join(", ")}</p><p><b>Аспекты:</b> ${Object.entries(herb.aspects).map(([aspect, value]) => `${esc(E.aspects[aspect] || aspect)}: ${value}`).join(", ")}</p>`;
-  const herbData = herb => ({
-    name: herb.name,
-    type: "loot",
-    img: imagePath(herb.image),
-    system: { description: { value: herbDescription(herb) }, quantity: 1, weight: { value: 0, units: "lb" }, price: { value: 0, denomination: "gp" }, rarity: herb.rarity || "common" },
-    flags: { [E.id]: { [FLAG]: { ingredientId: herb.ingredientId, aspects: herb.aspects, regions: herb.regions, types: herb.types, description: herb.description || "" } } }
-  });
-
-  const ensureFolder = async () => {
-    let folder = game.folders.find(entry => entry.type === "Compendium" && entry.name === FOLDER_NAME);
-    if (!folder) [folder] = await Folder.createDocuments([{ name: FOLDER_NAME, type: "Compendium", sorting: "a" }]);
-    return folder;
-  };
-  E.ensureHerbLibrary = async () => {
-    if (!game.user.isGM) return game.packs.get(worldPackId) || null;
-    const folder = await ensureFolder();
-    let pack = game.packs.get(worldPackId);
-    if (!pack) {
-      const Collection = globalThis.CompendiumCollection ?? foundry.documents.collections.CompendiumCollection;
-      pack = await Collection.createCompendium({ type: "Item", name: PACK_NAME, label: PACK_LABEL, package: "world" });
-    }
-    if (folder && pack.folder?.id !== folder.id) await pack.setFolder(folder.id);
-    const existing = await pack.getDocuments();
-    for (const herb of E.herbSeeds()) {
-      const match = existing.find(document => E.herbFlag(document)?.ingredientId === herb.ingredientId);
-      if (!match) await pack.documentClass.createDocuments([herbData(herb)], { pack: pack.collection });
-    }
-    return pack;
-  };
-
-  E.openLibrary = () => {
-    if (!game.user.isGM) return ui.notifications.warn("Библиотека доступна только мастеру.");
-    const draw = () => {
-      const herbs = E.herbSeeds();
-      const rows = herbs.map(herb => `<details class="ea-herb-edit"><summary>${esc(herb.name)}</summary><div class="ea-herb-edit-fields"><label>Аспекты (код:значение, через запятую)<input data-aspects="${esc(herb.ingredientId)}" value="${esc(Object.entries(herb.aspects).map(([key, value]) => `${key}:${value}`).join(", "))}"></label><label>Местности, через запятую<input data-regions="${esc(herb.ingredientId)}" value="${esc(herb.regions.join(", "))}"></label><fieldset><legend>Типы</legend>${E.goals.map(([type, label]) => `<label class="ea-check"><input type="checkbox" data-type="${esc(herb.ingredientId)}" value="${type}"${herb.types.includes(type) ? " checked" : ""}>${esc(label)}</label>`).join("")}</fieldset><button type="button" data-save-herb="${esc(herb.ingredientId)}">Сохранить</button></div></details>`).join("");
-      new Dialog({ title: "Библиотека трав — редактирование", content: `<section class="ea-panel"><p>Изменения сохраняются в данных мира и отражаются в компендиуме.</p>${rows}</section>`, buttons: { close: { label: "Закрыть" } }, render: html => {
-        const root = html?.[0] ?? html;
-        root.querySelectorAll("[data-save-herb]").forEach(button => button.onclick = async () => {
-          const id = button.dataset.saveHerb;
-          const aspectInput = root.querySelector(`[data-aspects="${CSS.escape(id)}"]`);
-          const regionInput = root.querySelector(`[data-regions="${CSS.escape(id)}"]`);
-          const aspects = {};
-          for (const part of aspectInput.value.split(",")) {
-            const [name, value] = part.trim().split(":").map(text => text.trim());
-            const number = Number(value);
-            if (!name) continue;
-            if (!Object.hasOwn(E.aspects, name) || !Number.isFinite(number) || number <= 0) return ui.notifications.warn(`Некорректный аспект: ${part}`);
-            aspects[name] = number;
-          }
-          const regions = regionInput.value.split(",").map(text => text.trim()).filter(Boolean);
-          const types = [...root.querySelectorAll(`[data-type="${CSS.escape(id)}"]:checked`)].map(input => input.value);
-          if (!Object.keys(aspects).length || !regions.length || !types.length) return ui.notifications.warn("Укажите аспекты, местности и хотя бы один тип.");
-          const overrides = game.settings.get(E.id, "herbOverrides") || {};
-          overrides[id] = { ...(overrides[id] || {}), aspects, regions, types };
-          await game.settings.set(E.id, "herbOverrides", overrides);
-          const pack = await E.ensureHerbLibrary();
-          const document = (await pack?.getDocuments() || []).find(entry => E.herbFlag(entry)?.ingredientId === id);
-          if (document) {
-            const herb = E.herb(id);
-            await pack.configure({ locked: false });
-            await document.update(herbData(herb));
-            await pack.configure({ locked: true });
-          }
-          ui.notifications.info(`${E.herb(id)?.name || id}: данные сохранены.`);
-          draw();
-        });
-      } }).render(true);
-    };
-    draw();
-  };
-
-  Hooks.once("ready", async () => {
-    if (!game.user.isGM) return;
-    try { await E.ensureHerbLibrary(); console.info(`${E.id} | Herb library initialized.`); }
-    catch (error) { console.error(`${E.id} | Herb library setup failed`, error); }
-  });
+  const herbData = herb => ({ name: herb.name, type: "loot", img: imagePath(herb.image), system: { description: { value: herbDescription(herb) }, quantity: 1, weight: { value: 0, units: "lb" }, price: { value: 0, denomination: "gp" }, rarity: herb.rarity || "common" }, flags: { [E.id]: { [FLAG]: { ingredientId: herb.ingredientId, aspects: herb.aspects, regions: herb.regions, types: herb.types, description: herb.description || "" } } } });
+  const ensureFolder = async () => { let folder = game.folders.find(entry => entry.type === "Compendium" && entry.name === FOLDER_NAME); if (!folder) [folder] = await Folder.createDocuments([{ name: FOLDER_NAME, type: "Compendium", sorting: "a" }]); return folder; };
+  E.ensureHerbLibrary = async () => { if (!game.user.isGM) return game.packs.get(worldPackId) || null; const folder = await ensureFolder(); let pack = game.packs.get(worldPackId); if (!pack) { const Collection = foundry?.documents?.collections?.CompendiumCollection ?? globalThis.CompendiumCollection; pack = await Collection.createCompendium({ type: "Item", name: PACK_NAME, label: PACK_LABEL, package: "world" }); } if (folder && pack.folder?.id !== folder.id) await pack.setFolder(folder.id); const existing = await pack.getDocuments(); for (const herb of E.herbSeeds()) { const match = existing.find(document => E.herbFlag(document)?.ingredientId === herb.ingredientId); if (!match) await pack.documentClass.createDocuments([herbData(herb)], { pack: pack.collection }); } return pack; };
+  E.openLibrary = () => { if (!game.user.isGM) return ui.notifications.warn("Библиотека доступна только мастеру."); const draw = () => { const herbs = E.herbSeeds(); const rows = herbs.map(herb => `<details class="ea-herb-edit"><summary>${esc(herb.name)}</summary><div class="ea-herb-edit-fields"><label>Аспекты (код:значение, через запятую)<input data-aspects="${esc(herb.ingredientId)}" value="${esc(Object.entries(herb.aspects).map(([key, value]) => `${key}:${value}`).join(", "))}"></label><label>Местности, через запятую<input data-regions="${esc(herb.ingredientId)}" value="${esc(herb.regions.join(", "))}"></label><fieldset><legend>Типы</legend>${E.goals.map(([type, label]) => `<label class="ea-check"><input type="checkbox" data-type="${esc(herb.ingredientId)}" value="${type}"${herb.types.includes(type) ? " checked" : ""}>${esc(label)}</label>`).join("")}</fieldset><button type="button" data-save-herb="${esc(herb.ingredientId)}">Сохранить</button></div></details>`).join(""); new Dialog({ title: "Библиотека трав — редактирование", content: `<section class="ea-panel"><p>Изменения сохраняются в данных мира и отражаются в компендиуме.</p>${rows}</section>`, buttons: { close: { label: "Закрыть" } }, render: html => { const root = html?.[0] ?? html; root.querySelectorAll("[data-save-herb]").forEach(button => button.onclick = async () => { const id = button.dataset.saveHerb, aspectInput = root.querySelector(`[data-aspects="${CSS.escape(id)}"]`), regionInput = root.querySelector(`[data-regions="${CSS.escape(id)}"]`), aspects = {}; for (const part of aspectInput.value.split(",")) { const [name, value] = part.trim().split(":").map(text => text.trim()), number = Number(value); if (!name) continue; if (!Object.hasOwn(E.aspects, name) || !Number.isFinite(number) || number <= 0) return ui.notifications.warn(`Некорректный аспект: ${part}`); aspects[name] = number; } const regions = regionInput.value.split(",").map(text => text.trim()).filter(Boolean), types = [...root.querySelectorAll(`[data-type="${CSS.escape(id)}"]:checked`)].map(input => input.value); if (!Object.keys(aspects).length || !regions.length || !types.length) return ui.notifications.warn("Укажите аспекты, местности и хотя бы один тип."); const overrides = game.settings.get(E.id, "herbOverrides") || {}; overrides[id] = { ...(overrides[id] || {}), aspects, regions, types }; await game.settings.set(E.id, "herbOverrides", overrides); const pack = await E.ensureHerbLibrary(), document = (await pack?.getDocuments() || []).find(entry => E.herbFlag(entry)?.ingredientId === id); if (document) { await pack.configure({ locked: false }); await document.update(herbData(E.herb(id))); await pack.configure({ locked: true }); } ui.notifications.info(`${E.herb(id)?.name || id}: данные сохранены.`); draw(); }); } }).render(true); }; draw(); };
+  Hooks.once("ready", async () => { if (!game.user.isGM) return; try { await E.ensureHerbLibrary(); console.info(`${E.id} | Herb library initialized.`); } catch (error) { console.error(`${E.id} | Herb library setup failed`, error); } });
 })();
