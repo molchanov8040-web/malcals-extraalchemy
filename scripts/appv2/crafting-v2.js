@@ -42,7 +42,10 @@
     }
     return totals;
   };
-  const compatible = (recipe, ingredients) => Object.entries(recipe?.requirements || recipe?.need || {}).every(([aspect, required]) => Number(totalsFor(ingredients)[aspect] || 0) >= Number(required || 0));
+  const compatible = (recipe, ingredients) => {
+    const requirements = Object.entries(recipe?.requirements || recipe?.need || {});
+    return requirements.length > 0 && requirements.every(([aspect, required]) => Number(totalsFor(ingredients)[aspect] || 0) >= Number(required || 0));
+  };
   const actorCanCraft = actor => Boolean(actor && (game.user.isGM || actor.testUserPermission?.(game.user, "OWNER")));
   // Keep the display selection aligned with the authoritative GM workflow.
   const recipeToolKind = recipe => {
