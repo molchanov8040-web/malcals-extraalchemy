@@ -95,22 +95,47 @@
     if (success) {
       const quantity = Math.max(1, Number(total >= Number(recipe.brewDC) + 5 ? output.criticalQuantity : output.quantity) || 1);
       try {
+        let itemData;
+        const sourceUuid = source?.document?.uuid || null;
+        const itemName = source?.document?.name || output.itemName || recipe.name;
         if (source?.document) {
-          const itemData = source.document.toObject();
+          itemData = source.document.toObject();
           for (const key of ["_id", "folder", "sort", "ownership", "_stats"]) delete itemData[key];
           itemData.system = foundry.utils.deepClone(itemData.system || {});
-          itemData.system.quantity = quantity;
           itemData.flags = foundry.utils.deepClone(itemData.flags || {});
-          foundry.utils.setProperty(itemData.flags, `${E.id}.craftedFrom`, { recipeId: recipe.id, recipeName: recipe.name, uuid: source.document.uuid });
-          await actor.createEmbeddedDocuments("Item", [itemData]);
-          const origin = packInfo(source.document);
-          message = origin.moduleName
-            ? `Успех: создан предмет «${esc(source.document.name)}» из модуля «${esc(origin.moduleName)}» — компендиум «${esc(origin.packName)}» × ${quantity}.`
-            : `Успех: создан предмет «${esc(source.document.name)}» из компендиума «${esc(origin.packName)}» × ${quantity}.`;
+          foundry.utils.setProperty(itemData.flags, `${E.id}.craftedFrom`, { recipeId: recipe.id, recipeName: recipe.name, uuid: sourceUuid });
         } else {
-          const name = output.itemName || recipe.name;
-          await actor.createEmbeddedDocuments("Item", [{ name, type: "consumable", img: output.img || "icons/consumables/potions/bottle-round-corked-red.webp", system: { quantity, type: { value: "potion" }, description: { value: `<p>${esc(recipe.description || "Алхимический состав.")}</p>` } }, flags: { [E.id]: { recipeId: recipe.id } } }]);
-          message = `Успех: создано «${esc(name)}» × ${quantity}.`;
+          itemData = { name: itemName, type: "consumable", img: output.img || "icons/consumables/potions/bottle-round-corked-red.webp", system: { type: { value: "potion" }, description: { value: `<p>${esc(recipe.description || "Алхимический состав.")}</p>` } }, flags: { [E.id]: { recipeId: recipe.id, craftedFrom: { recipeId: recipe.id, recipeName: recipe.name } } } };
+        }
+
+        const existing = actor.items?.find(item => {
+          if (item.type !== itemData.type || normalizeName(item.name) !== normalizeName(itemName)) return false;
+          const craftedFrom = item.getFlag?.(E.id, "craftedFrom") || {};
+          const sourceId = item.getFlag?.("dnd5e", "sourceId");
+          if (sourceUuid && (craftedFrom.uuid === sourceUuid || sourceId === sourceUuid)) return true;
+          if (!sourceUuid && (craftedFrom.recipeId === recipe.id || item.getFlag?.(E.id, "recipeId") === recipe.id)) return true;
+          const candidateHasOrigin = Boolean(craftedFrom.uuid || sourceId || craftedFrom.recipeId || item.getFlag?.(E.id, "recipeId"));
+          return !candidateHasOrigin && (!sourceUuid || (!craftedFrom.uuid && !sourceId));
+        });
+
+        if (existing) {
+          const current = Number(existing.system?.quantity);
+          const currentQuantity = Number.isFinite(current) && current > 0 ? current : 0;
+          const nextQuantity = currentQuantity + quantity;
+          await existing.update({
+            "system.quantity": nextQuantity,
+            [`flags.${E.id}.craftedFrom`]: { recipeId: recipe.id, recipeName: recipe.name, ...(sourceUuid ? { uuid: sourceUuid } : {}) }
+          });
+          message = `Успех: количество «${esc(existing.name)}» увеличено на ${quantity}; всего ${nextQuantity}.`;
+        } else {
+          itemData.system.quantity = quantity;
+          await actor.createEmbeddedDocuments("Item", [itemData]);
+          if (source?.document) {
+            const origin = packInfo(source.document);
+            message = origin.moduleName
+              ? `Успех: создан предмет «${esc(source.document.name)}» из модуля «${esc(origin.moduleName)}» — компендиум «${esc(origin.packName)}» × ${quantity}.`
+              : `Успех: создан предмет «${esc(source.document.name)}» из компендиума «${esc(origin.packName)}» × ${quantity}.`;
+          } else message = `Успех: создано «${esc(itemName)}» × ${quantity}.`;
         }
       } catch (error) {
         console.error(`${E.id} | Item creation failed, restoring stock`, error);
