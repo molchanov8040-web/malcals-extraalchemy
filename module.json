@@ -32,7 +32,8 @@
     "scripts/appv2/release-hardening-v2.js",
     "scripts/appv2/final-compatibility-v2.js",
     "scripts/appv2/runtime-fixes-v2.js",
-    "scripts/appv2/final-runtime-fixes-v3.js"
+    "scripts/appv2/final-runtime-fixes-v3.js",
+    "scripts/appv2/multi-gm-routing-v2.js"
   ],
   "styles": ["styles/extraalchemy.css", "styles/appv2/player-app-v2.css", "styles/appv2/crafting-v2.css"],
   "languages": [
