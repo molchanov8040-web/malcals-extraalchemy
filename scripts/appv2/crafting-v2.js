@@ -20,7 +20,7 @@
     const herb = EA.herb?.(item?.ingredientId);
     const source = item?.img || item?.image || herb?.image;
     if (!source) return "icons/svg/item-bag.svg";
-    if (/^(https?:|data:|icons\\/|modules\\/|worlds\\/|systems\\/)/i.test(source)) return source;
+    if (/^(https?:|data:|icons\/|modules\/|worlds\/|systems\/)/i.test(source)) return source;
     return EA.herbImagePath?.(source) || `modules/${EA.id}/assets/images/herbs/${source}`;
   };
   const recipeFallback = `modules/${EA.id}/assets/images/potions/healing-poultice.webp`;
@@ -31,7 +31,7 @@
       }
     }
     const direct = recipe?.img || recipe?.image || recipe?.output?.img || recipe?.output?.image;
-    return /^(https?:|data:|icons\\/|modules\\/|worlds\\/|systems\\/)/i.test(String(direct || "")) ? direct : recipeFallback;
+    return /^(https?:|data:|icons\/|modules\/|worlds\/|systems\/)/i.test(String(direct || "")) ? direct : recipeFallback;
   };
   const totalsFor = ingredients => {
     const totals = {};
