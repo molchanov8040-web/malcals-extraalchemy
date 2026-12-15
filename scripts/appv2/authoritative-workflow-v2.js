@@ -44,7 +44,10 @@
     const explicit = recipe?.output?.tool ?? recipe?.output?.toolKind ?? recipe?.tool ?? recipe?.toolKind;
     if (explicit) return explicit;
     const text = [recipe?.name, recipe?.description, recipe?.output?.itemName].filter(Boolean).join(" ").toLocaleLowerCase();
-    return /яд|отрав|poison|venom|antidote/.test(text) ? "poisoner" : "alchemy";
+    // Antidotes are not poison-making recipes. Check this before the broad "яд" match,
+    // because the Russian word "противоядие" contains that substring.
+    if (/противояд|antidote|anti[ -]?venom/.test(text)) return "alchemy";
+    return /яд|отрав|poison|venom/.test(text) ? "poisoner" : "alchemy";
   };
   const gmRoll = async (actor, type, recipe = null) => {
     const dnd = E.dnd5e;
@@ -58,13 +61,11 @@
     if (typeof RollClass !== "function") throw new Error("API бросков Foundry недоступен.");
     const formula = gather ? "1d20 + @mod + @tool" : "1d20 + @tool";
     const roll = new RollClass(formula, { mod, tool });
-    await roll.evaluate({ async: true });
+    await roll.evaluate();
     const total = Number(roll.total);
     if (!Number.isFinite(total)) throw new Error("Не удалось вычислить результат броска.");
     if (typeof roll.toMessage !== "function") throw new Error("API сообщения броска Foundry недоступен.");
-    const flavor = gather
-      ? "Сбор трав: проверка ведущего"
-      : `Изготовление: ${toolCheck?.name || "набор"} (${toolCheck?.ability || "int"})`;
+    const flavor = gather ? "Сбор трав: проверка ведущего" : `Изготовление: ${toolCheck?.name || "набор"} (${toolCheck?.ability || "int"})`;
     await roll.toMessage({ speaker: dnd.speaker(actor), flavor });
     return total;
   };
@@ -102,9 +103,7 @@
       quantities.set(item.ingredientId, total);
     }
     const ingredients = [...quantities].map(([ingredientId, quantity]) => ({ ingredientId, quantity }));
-    for (const item of ingredients) {
-      if (Number(E.entry(state, item.ingredientId)?.quantity || 0) < item.quantity) throw new Error("На складе недостаточно растения.");
-    }
+    for (const item of ingredients) if (Number(E.entry(state, item.ingredientId)?.quantity || 0) < item.quantity) throw new Error("На складе недостаточно растения.");
     if (!E.matches(recipe, E.total(state, ingredients))) throw new Error("Недостаточно известных аспектов.");
     const total = await gmRoll(actor, "brew", recipe);
     return oldBrew({ ...request, ingredients, total });
@@ -153,21 +152,12 @@
         ui.notifications.error(error?.message || "Не удалось изготовить состав.");
       } finally { this._eaBrewPending = false; if (target) target.disabled = false; }
     };
-    E.gather = () => {
-      const app = E.openPlayerAppV2();
-      if (app) { app.mode = "gather"; app.render({ force: true }); }
-      return app;
-    };
+    E.gather = () => { const app = E.openPlayerAppV2(); if (app) { app.mode = "gather"; app.render({ force: true }); } return app; };
     E.compatible = (actorId, ingredients) => {
       const app = E.openPlayerAppV2();
       if (!app) return;
       try { localStorage.setItem(`${E.id}.appv2-selected-actor.${game.user?.id ?? "unknown"}`, actorId); } catch {}
-      app.mode = "crafting";
-      app.craftingIngredients = Array.isArray(ingredients) ? ingredients : [];
-      app.craftingStage = "results";
-      app.craftingPage = 0;
-      app.render({ force: true });
-      return app;
+      app.mode = "crafting"; app.craftingIngredients = Array.isArray(ingredients) ? ingredients : []; app.craftingStage = "results"; app.craftingPage = 0; app.render({ force: true }); return app;
     };
   } else console.error(`${E.id} | Player actions unavailable; authoritative roll UI not installed.`);
   console.info(`${E.id} | GM-authoritative workflow registered.`);

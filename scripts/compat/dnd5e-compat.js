@@ -45,9 +45,11 @@
       actor?.system?.levels
     ].map(strictNumber).find(value => value != null && value > 0);
     if (direct != null) return direct;
+    // Foundry dnd5e exports class levels on the class Item itself (item.levels),
+    // not necessarily under item.system.levels. Support both serialized shapes.
     return (actor?.items ?? [])
       .filter(item => item?.type === "class")
-      .reduce((sum, item) => sum + (strictNumber(item?.system?.levels ?? item?.system?.level) ?? 0), 0);
+      .reduce((sum, item) => sum + (strictNumber(item?.system?.levels ?? item?.system?.level ?? item?.levels) ?? 0), 0);
   };
   const proficiencyBonus = actor => {
     const direct = [

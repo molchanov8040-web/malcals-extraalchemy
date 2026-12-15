@@ -42,17 +42,38 @@
     }
     return totals;
   };
-  const compatible = (recipe, ingredients) => Object.entries(recipe?.requirements || recipe?.need || {}).every(([aspect, required]) => Number(totalsFor(ingredients)[aspect] || 0) >= Number(required || 0));
+  const compatible = (recipe, ingredients) => {
+    const requirements = Object.entries(recipe?.requirements || recipe?.need || {});
+    return requirements.length > 0 && requirements.every(([aspect, required]) => Number(totalsFor(ingredients)[aspect] || 0) >= Number(required || 0));
+  };
   const actorCanCraft = actor => Boolean(actor && (game.user.isGM || actor.testUserPermission?.(game.user, "OWNER")));
+  // Keep the display selection aligned with the authoritative GM workflow.
+  const recipeToolKind = recipe => {
+    const explicit = recipe?.output?.tool ?? recipe?.output?.toolKind ?? recipe?.tool ?? recipe?.toolKind;
+    if (explicit) return explicit;
+    const text = [recipe?.name, recipe?.description, recipe?.output?.itemName].filter(Boolean).join(" ").toLocaleLowerCase();
+    if (/противояд|antidote|anti[ -]?venom/.test(text)) return "alchemy";
+    return /яд|отрав|poison|venom/.test(text) ? "poisoner" : "alchemy";
+  };
+  const recipeCheckLabel = (actor, recipe) => {
+    if (!actor) return "Проверка набора определяется рецептом";
+    const kind = recipeToolKind(recipe);
+    const check = dnd().toolCheck?.(actor, kind);
+    if (!check || !Number.isFinite(Number(check.total))) return "Бонус набора не определён";
+    const label = check.name || (kind === "poisoner" ? "Набор отравителя" : "Алхимический набор");
+    const ability = check.ability ? ` (${String(check.ability).toUpperCase()})` : "";
+    return `${label}${ability}: ${signed(check.total)}`;
+  };
   const stockCard = (item, selected) => {
     const herb = EA.herb?.(item?.ingredientId), id = String(item?.ingredientId || "");
     const max = Math.max(0, Number(item?.quantity) || 0), quantity = Math.min(max, Math.max(1, Number(selected?.quantity) || 1));
     const name = item?.name || herb?.name || id || "Неизвестное растение";
     return `<label class="ea-v2-craft-card"><div class="ea-v2-craft-card-top"><img src="${esc(herbImage(item))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='icons/svg/item-bag.svg';"><span class="ea-v2-craft-check"><input type="checkbox" name="ea-v2-craft-ingredient" value="${esc(id)}"${selected ? " checked" : ""}> <b>${esc(name)}</b></span></div><small>На складе: ${max}</small><input class="ea-v2-craft-quantity" type="number" min="1" max="${max}" value="${quantity}" data-craft-quantity="${esc(id)}" aria-label="Количество: ${esc(name)}" ${max < 1 ? "disabled" : ""}></label>`;
   };
-  const recipeCard = async recipe => {
+  const recipeCard = async (recipe, actor) => {
     const image = esc(await recipeImage(recipe));
-    return `<article class="ea-v2-craft-recipe-card"><img class="ea-v2-craft-recipe-card-image" src="${image}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${recipeFallback}';"><div class="ea-v2-craft-recipe-body"><h3>${esc(recipe?.name || "Безымянный рецепт")}</h3><p>${esc(EA.aspectText?.(recipe?.requirements || {}) || "Требования не указаны")}</p>${game.user.isGM ? `<small>СЛ ${Number(recipe?.brewDC) || 10}</small>` : ""}<button type="button" class="ea-v2-inline-action" data-action="craft-brew" data-recipe-id="${esc(recipe?.id || "")}">Изготовить</button></div></article>`;
+    const checkLabel = recipeCheckLabel(actor, recipe);
+    return `<article class="ea-v2-craft-recipe-card"><img class="ea-v2-craft-recipe-card-image" src="${image}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${recipeFallback}';"><div class="ea-v2-craft-recipe-body"><h3>${esc(recipe?.name || "Безымянный рецепт")}</h3><p>${esc(EA.aspectText?.(recipe?.requirements || {}) || "Требования не указаны")}</p><small>${esc(checkLabel)}${game.user.isGM ? ` · СЛ ${Number(recipe?.brewDC) || 10}` : ""}</small><button type="button" class="ea-v2-inline-action" data-action="craft-brew" data-recipe-id="${esc(recipe?.id || "")}">Изготовить</button></div></article>`;
   };
   const renderCrafting = async (app, state) => {
     const actor = selectedActor();
@@ -62,14 +83,12 @@
       const pages = Math.max(1, Math.ceil(recipes.length / 4)), page = Math.min(Math.max(0, Number(app.craftingPage) || 0), pages - 1);
       app.craftingPage = page;
       const summary = ingredients.map(entry => `${EA.herb?.(entry.ingredientId)?.name || entry.ingredientId} ×${entry.quantity}`).join(" · ");
-      const cards = (await Promise.all(recipes.slice(page * 4, page * 4 + 4).map(recipeCard))).join("");
+      const cards = (await Promise.all(recipes.slice(page * 4, page * 4 + 4).map(recipe => recipeCard(recipe, actor)))).join("");
       return `<section class="ea-v2-panel ea-v2-crafting-panel"><div class="ea-v2-panel-heading"><div><h2>Подходящие рецепты</h2><p class="ea-v2-muted">Ингредиенты: <b>${esc(summary || "не выбраны")}</b></p></div><span class="ea-v2-panel-count">${recipes.length} найдено</span></div><div class="ea-v2-craft-results">${cards || `<p class="ea-v2-empty">Подходящих рецептов нет.</p>`}</div><footer class="ea-v2-crafting-footer"><button type="button" class="ea-v2-inline-action" data-action="craft-back">← Изменить ингредиенты</button><span class="ea-v2-crafting-page">${recipes.length ? `${page * 4 + 1}–${Math.min(page * 4 + 4, recipes.length)} из ${recipes.length} · ` : ""}${page + 1} / ${pages}</span><button type="button" class="ea-v2-inline-action" data-action="craft-next" ${page >= pages - 1 ? "disabled" : ""}>Вперёд ▶</button></footer></section>`;
     }
     const stock = state?.group?.stock || [], selected = new Map((app.craftingIngredients || []).map(entry => [entry.ingredientId, entry]));
     const cards = stock.map(item => stockCard(item, selected.get(item.ingredientId))).join("");
-    const intelligence = actor ? dnd().intelligenceModifier?.(actor) ?? 0 : 0;
-    const alchemy = actor ? EA.alchemyBonus?.(actor) || 0 : 0;
-    return `<section class="ea-v2-panel ea-v2-crafting-panel"><div class="ea-v2-panel-heading"><div><h2>Изготовление</h2><p class="ea-v2-muted">${actor ? `Алхимик: <b>${esc(actor.name)}</b> · Интеллект ${signed(intelligence)} · набор ${signed(alchemy)}` : "Нет доступного персонажа."}</p></div></div><div class="ea-v2-craft-grid">${cards || `<p class="ea-v2-empty">Склад пуст.</p>`}</div><footer class="ea-v2-crafting-footer"><button type="button" class="ea-v2-action" data-action="craft-check" ${actor && stock.length ? "" : "disabled"}>Проверить возможные рецепты</button></footer></section>`;
+    return `<section class="ea-v2-panel ea-v2-crafting-panel"><div class="ea-v2-panel-heading"><div><h2>Изготовление</h2><p class="ea-v2-muted">${actor ? `Алхимик: <b>${esc(actor.name)}</b> · Бонус проверки инструмента будет показан для каждого подходящего рецепта.` : "Нет доступного персонажа."}</p></div></div><div class="ea-v2-craft-grid">${cards || `<p class="ea-v2-empty">Склад пуст.</p>`}</div><footer class="ea-v2-crafting-footer"><button type="button" class="ea-v2-action" data-action="craft-check" ${actor && stock.length ? "" : "disabled"}>Проверить возможные рецепты</button></footer></section>`;
   };
   const basePrepare = Base.prototype._prepareContext;
   Base.prototype._prepareContext = async function() {

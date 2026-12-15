@@ -2,12 +2,12 @@
   "id": "malcals-extraalchemy",
   "title": "Malcal's ExtraAlchemy",
   "description": "Shared herb gathering, research and crafting tools for Foundry VTT 13 and 14.",
-  "version": "0.9.0.3",
+  "version": "0.9.7",
   "compatibility": { "minimum": "13", "verified": "14.369", "maximum": "14" },
   "authors": [{ "name": "Malcal" }],
   "url": "https://github.com/molchanov8040-web/malcals-extraalchemy",
-  "manifest": "https://raw.githubusercontent.com/molchanov8040-web/malcals-extraalchemy/main/module.json",
-  "download": "https://github.com/molchanov8040-web/malcals-extraalchemy/archive/refs/heads/main.zip",
+  "manifest": "https://raw.githubusercontent.com/molchanov8040-web/malcals-extraalchemy/refactor/0.9.x/module.json",
+  "download": "https://github.com/molchanov8040-web/malcals-extraalchemy/archive/refs/heads/refactor/0.9.x.zip",
   "socket": true,
   "esmodules": [
     "scripts/extraalchemy.js",
@@ -32,7 +32,8 @@
     "scripts/appv2/release-hardening-v2.js",
     "scripts/appv2/final-compatibility-v2.js",
     "scripts/appv2/runtime-fixes-v2.js",
-    "scripts/appv2/final-runtime-fixes-v3.js"
+    "scripts/appv2/final-runtime-fixes-v3.js",
+    "scripts/appv2/multi-gm-routing-v2.js"
   ],
   "styles": ["styles/extraalchemy.css", "styles/appv2/player-app-v2.css", "styles/appv2/crafting-v2.css"],
   "languages": [
