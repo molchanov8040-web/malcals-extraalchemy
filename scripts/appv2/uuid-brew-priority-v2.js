@@ -108,15 +108,16 @@
           itemData = { name: itemName, type: "consumable", img: output.img || "icons/consumables/potions/bottle-round-corked-red.webp", system: { type: { value: "potion" }, description: { value: `<p>${esc(recipe.description || "Алхимический состав.")}</p>` } }, flags: { [E.id]: { recipeId: recipe.id, craftedFrom: { recipeId: recipe.id, recipeName: recipe.name } } } };
         }
 
-        const existing = actor.items?.find(item => {
-          if (item.type !== itemData.type || normalizeName(item.name) !== normalizeName(itemName)) return false;
+        const isPotion = item => item?.type === "consumable" && item?.system?.type?.value === "potion";
+        const existing = isPotion(itemData) ? actor.items?.find(item => {
+          if (!isPotion(item) || item.type !== itemData.type || normalizeName(item.name) !== normalizeName(itemName)) return false;
           const craftedFrom = item.getFlag?.(E.id, "craftedFrom") || {};
           const sourceId = item.getFlag?.("dnd5e", "sourceId");
           if (sourceUuid && (craftedFrom.uuid === sourceUuid || sourceId === sourceUuid)) return true;
           if (!sourceUuid && (craftedFrom.recipeId === recipe.id || item.getFlag?.(E.id, "recipeId") === recipe.id)) return true;
           const candidateHasOrigin = Boolean(craftedFrom.uuid || sourceId || craftedFrom.recipeId || item.getFlag?.(E.id, "recipeId"));
           return !candidateHasOrigin && (!sourceUuid || (!craftedFrom.uuid && !sourceId));
-        });
+        }) : null;
 
         if (existing) {
           const current = Number(existing.system?.quantity);
