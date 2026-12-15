@@ -55,7 +55,7 @@ ui.notifications.info(actor.name + ": восстановлено " + restored.jo
   const makePack = async (name, label, type, folder) => {
     let pack = game.packs.get(worldPackId(name));
     if (!pack && game.user.isGM) {
-      const Collection = globalThis.CompendiumCollection ?? foundry.documents.collections.CompendiumCollection;
+      const Collection = foundry?.documents?.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
       pack = await Collection.createCompendium({ type, name, label, package: "world" });
     }
     if (pack && folder && pack.folder?.id !== folder.id) await pack.setFolder(folder.id);
@@ -76,12 +76,16 @@ ui.notifications.info(actor.name + ": восстановлено " + restored.jo
       sort: 0, flags: {}, visibility: { level: {}, requireAttunement: false, requireIdentification: false, requireMagic: false },
       useConditionText: "", useConditionReason: "", effectConditionText: "", otherActivityId: null, macroData: { name: "", command: "" },
       midiProperties: { ignoreTraits: [], triggeredActivityId: "none", triggeredActivityConditionText: "", triggeredActivityTargets: "targets", triggeredActivityRollAs: "self", triggeredActivityConsume: true, triggeredActivityConfigure: true, autoConsume: false, forceConsumeDialog: "default", forceRollDialog: "default", forceDamageDialog: "default", confirmTargets: "default", autoTargetType: "any", autoTargetAction: "default", automationOnly: false, otherActivityCompatible: true, otherActivityAsParentType: true, identifier: "", displayActivityName: false, rollMode: "default", chooseEffects: false, toggleEffect: false, ignoreFullCover: false, removeChatButtons: "default", magicEffect: false, magicDamage: false, noConcentrationCheck: false, skipConcentrationCheck: false, autoCEEffects: "default" }
+    } } : macro ? { [activityId]: {
+      _id: activityId, type: "utility", name: "Восстановление лириума", activation: { type: "action", value: 1 }, effects: [],
+      description: { chatFlavor: seed.name }, uses: { spent: 0, max: "1", recovery: [] }, range: { units: "self" }, target: { affects: { type: "self" } }
     } } : {};
     return {
       name: seed.name, type: "consumable", img: seed.img,
       system: {
-        description: { value: seed.description, chat: "" }, source: { custom: "Malcal's ExtraAlchemy", revision: 1, rules: "2014", book: "" },
-        identified: true, unidentified: { description: "" }, container: null, quantity: 1, weight: { value: 0.2, units: "lb" }, price: { value: 10, denomination: "gp" }, rarity: "common", attunement: "",
+        description: { value: seed.description, chat: "" }, source: { custom: "Malcal's ExtraAlchemy", rules: "2014", revision: 1 },
+        quantity: 1, weight: { value: 0.2, units: "lb" }, price: { value: 10, denomination: "gp" }, rarity: "common",
+        identified: true, unidentified: { description: "" }, container: null, attunement: "",
         uses: { spent: 0, max: "1", autoDestroy: true, recovery: [] },
         damage: { base: { number: seed.kind === "healing" ? h.number : null, denomination: seed.kind === "healing" ? h.denomination : null, bonus: seed.kind === "healing" ? h.bonus : "", types: seed.kind === "healing" ? ["healing"] : [], custom: { enabled: false, formula: "" }, scaling: { mode: "", number: null, formula: "" } }, replace: false },
         type: { value: "potion", subtype: "" }, properties: [], activities, identifier: seed.id, attuned: false, equipped: false
@@ -103,7 +107,7 @@ ui.notifications.info(actor.name + ": восстановлено " + restored.jo
       const command = lyriumScript(seed.restoredSlots);
       let macro = docs.find(d => d.getFlag(E.id, MACRO_FLAG)?.id === macroId);
       if (!macro) [macro] = await pack.documentClass.createDocuments([{ name, type: "script", img: "icons/svg/dice-target.svg", command, scope: "global", ownership: { default: 0 }, flags: { [E.id]: { [MACRO_FLAG]: { id: macroId, potionId: seed.id, restoredSlots: seed.restoredSlots } } } }], { pack: pack.collection });
-      else if (macro.command !== command || macro.name !== name) await macro.update({ command, name });
+      // Preserve an existing GM-edited macro; only create missing defaults.
       result.set(seed.id, macro);
     }
     return result;
@@ -114,10 +118,9 @@ ui.notifications.info(actor.name + ": восстановлено " + restored.jo
     if (!pack) return;
     const docs = await pack.getDocuments();
     for (const seed of potionSeeds()) {
+      // Never overwrite an existing entry: it may be edited by the GM or only match by name.
       const existing = docs.find(d => d.getFlag(E.id, POTION_FLAG)?.id === seed.id) ?? docs.find(d => normalizeName(d.name) === normalizeName(seed.name));
-      const data = itemDataFor(seed, macros.get(seed.id));
-      if (existing) await existing.update(data);
-      else await pack.documentClass.createDocuments([data], { pack: pack.collection });
+      if (!existing) await pack.documentClass.createDocuments([itemDataFor(seed, macros.get(seed.id))], { pack: pack.collection });
     }
   };
 
