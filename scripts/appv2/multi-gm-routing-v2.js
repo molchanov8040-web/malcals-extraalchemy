@@ -22,10 +22,12 @@
 
     const action = request?.type;
     if (!["gather", "research", "brew"].includes(action)) throw new Error("Эта операция не поддерживается через Socketlib.");
+    if (!activeGMId) throw new Error("Нет подключённого активного ведущего.");
     if (!globalThis.socketlib?.registerModule) throw new Error("Socketlib недоступен. Проверьте, что модуль загружен.");
 
     try {
       const socket = globalThis.socketlib.registerModule(E.id);
+      if (!socket?.executeAsUser) throw new Error("Socketlib не поддерживает адресную передачу активному ведущему.");
       const { userId: _ignoredUserId, total: _ignoredTotal, ...payload } = request || {};
       const packet = {
         ...payload,
@@ -33,7 +35,9 @@
         requestId: request?.requestId || foundry.utils.randomID()
       };
       const handler = action === "gather" ? "eaGather" : action === "research" ? "eaResearch" : "eaBrew";
-      const result = await socket.executeAsGM(handler, packet);
+      // executeAsGM runs locally when invoked by any GM. Target the active GM
+      // explicitly so secondary-GM requests use the same authoritative queue.
+      const result = await socket.executeAsUser(handler, activeGMId, packet);
       return notifyResult(result);
     } catch (error) {
       console.error(`${E.id} | Secondary GM request failed`, error);
