@@ -8,27 +8,6 @@
     E.commit = state => E.saveState(E.normalizeState(state));
   }
 
-  // The GM and Socketlib paths can deliver the same successful result to two UI callbacks.
-  // Suppress only an immediately repeated crafting notice; other notifications are untouched.
-  const notifications = globalThis.ui?.notifications;
-  if (notifications && typeof notifications.info === "function" && !notifications.info.__eaCraftDedup) {
-    const originalInfo = notifications.info.bind(notifications);
-    let lastCraftNotice = "";
-    let lastCraftNoticeAt = 0;
-    const info = function(message, ...args) {
-      const text = String(message ?? "");
-      const now = Date.now();
-      if (/^Успех:\s*(?:создан|создано)\b/i.test(text)) {
-        if (text === lastCraftNotice && now - lastCraftNoticeAt < 1500) return;
-        lastCraftNotice = text;
-        lastCraftNoticeAt = now;
-      }
-      return originalInfo(message, ...args);
-    };
-    info.__eaCraftDedup = true;
-    notifications.info = info;
-  }
-
   const normalize = value => String(value ?? "").trim().replace(/<[^>]*>/g, "").replace(/\s+/g, " ").toLocaleLowerCase();
   const validImage = value => /^(https?:|data:|icons\/|modules\/|worlds\/|systems\/)/i.test(String(value ?? "").trim());
   const externalImage = async recipe => {
